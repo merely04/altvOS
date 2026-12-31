@@ -313,7 +313,7 @@ impl State {
         // and never pop pages or close Settings (Back always handles going back).
         let adjustable = matches!(
             row.action.as_str(),
-            "volume" | "theme" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source"
+            "volume" | "theme" | "wall:category" | "wall:interval" | "wall:dim" | "wall:source" | "wall:next"
         );
         if direction != 0 && !adjustable {
             return;
@@ -359,7 +359,9 @@ impl State {
                 })
                 .unwrap_or(false);
             if !ok {
-                ui.set_message(self.android.text("error.unavailable").into());
+                if !(row.action == "wall:next" && direction != 0) {
+                    ui.set_message(self.android.text("error.unavailable").into());
+                }
             } else if row.action.starts_with("timeout:") && ui.get_section() == "interval" {
                 self.setting(ui, -1, 0);
             } else if row.action == "theme"
@@ -372,8 +374,7 @@ impl State {
             {
                 self.android.preferences(ui);
                 if matches!(row.action.as_str(),
-                    "wall:next" | "wall:prev" | "wall:forward" | "wall:source" | "wall:category"
-                    | "wall:source-prev" | "wall:source-next")
+                    "wall:next" | "wall:source" | "wall:category")
                 {
                     ui.set_loading_wall(true);
                 }

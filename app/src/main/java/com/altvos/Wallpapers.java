@@ -49,8 +49,6 @@ final class Wallpapers {
     int source() { return WallpaperPolicy.resolveSource(prefs.getInt("source", -1), prefs.getBoolean("local", false)); }
     boolean local() { return source() == WallpaperPolicy.SOURCE_LOCAL; }
     int value(String key) { return prefs.getInt(key, 0); }
-    synchronized boolean canPrev() { return historyPos > 0; }
-    synchronized boolean canForward() { return historyPos >= 0 && historyPos + 1 < history.size(); }
 
     private void saveHistory() {
         StringBuilder out = new StringBuilder();
@@ -109,11 +107,7 @@ final class Wallpapers {
     }
 
     synchronized boolean apply(String key, int direction) {
-        if (key.equals("source-prev") || key.equals("source-next")) {
-            direction = key.equals("source-prev") ? -1 : 1;
-            key = "source";
-        }
-        if (!key.equals("prev") && !key.equals("forward")) {
+        if (!key.equals("prev") && !key.equals("forward") && !(key.equals("next") && direction != 0)) {
             requestUrl = null;
             requestLocal = false;
         }
@@ -143,7 +137,11 @@ final class Wallpapers {
             case "dim":
                 edit.putInt(key, Math.floorMod(value(key) + step, 6)).apply();
                 return true;
-            case "next": edit.putBoolean("wall", true); break;
+            case "next":
+                if (direction < 0) return stepHistory(-1);
+                if (direction > 0) return stepHistory(1);
+                edit.putBoolean("wall", true);
+                break;
             case "prev": return stepHistory(-1);
             case "forward": return stepHistory(1);
             default: return false;
