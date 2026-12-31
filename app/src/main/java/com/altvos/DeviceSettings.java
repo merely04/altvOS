@@ -355,14 +355,18 @@ final class DeviceSettings {
                 int src = wall.source();
                 header(t("section.wallpaper"));
                 add(t("settings.wall"), on(wall.enabled()), "wall:enabled");
+                add(t("settings.source_prev"), "", "wall:source-prev");
                 add(t("settings.source"), wall.local() ? t("settings.photos") : WallpaperPolicy.sourceName(src), "wall:source");
+                add(t("settings.source_next"), "", "wall:source-next");
                 add(t("settings.pick"), wall.value("count") + " / 12", "wall:pick");
                 if (WallpaperPolicy.supportsCategory(src)) {
                     add(t("settings.category"), t("wall.cat." + WallpaperPolicy.clampCategory(wall.value("category"))), "wall:category");
                 }
                 add(t("settings.wall_change"), t("wall.period." + wall.value("interval")), "wall:interval");
                 add(t("settings.dim"), Language.t("percent", wall.value("dim") * 10), "wall:dim");
+                if (wall.canPrev()) add(t("settings.prev_wall"), "", "wall:prev");
                 if (!wall.local() || wall.value("count") > 1) add(t("settings.next_wall"), "", "wall:next");
+                if (wall.canForward()) add(t("settings.wall_forward"), "", "wall:forward");
                 if (available(intent(Settings.ACTION_DREAM_SETTINGS))) {
                     header(t("section.screensaver"));
                     system(t("settings.screensaver"), Settings.ACTION_DREAM_SETTINGS);

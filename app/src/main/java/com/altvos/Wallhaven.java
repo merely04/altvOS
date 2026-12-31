@@ -154,6 +154,12 @@ final class Wallhaven {
         return fetch(file, WallpaperPolicy.SOURCE_WALLHAVEN, category, width, last, null);
     }
 
+    static void fetchExact(File file, String url, Cancel cancel) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            download(url, out, IMAGE_LIMIT, true, cancel);
+        }
+    }
+
     static String fetch(File file, int source, int category, int width, String last, Cancel cancel) throws IOException, JSONException {
         boolean followRedirects = source != WallpaperPolicy.SOURCE_WALLHAVEN;
         boolean requireLandscape = source == WallpaperPolicy.SOURCE_OPENVERSE

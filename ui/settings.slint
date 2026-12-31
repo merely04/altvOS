@@ -153,6 +153,7 @@ export component Preferences inherits Rectangle {
     in property <SettingsPage> previous;
     in property <image> gear-art;
     in property <image> wall-preview;
+    in property <bool> wall-loading;
     in property <image> backdrop;
     in property <image> pill-shadow;
     in property <bool> interactive: true;
@@ -220,6 +221,37 @@ export component Preferences inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 image-fit: cover;
+            }
+        }
+        if root.category=="page:wall" && root.wall-loading: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: root.u*1.0;
+            clip: true;
+            background: #00000080;
+            property <float> tick: mod(animation-tick() / 1ms, 1200);
+            Rectangle {
+                width: root.u*0.20; height: self.width; border-radius: self.width/2;
+                background: #ffffff;
+                x: (parent.width - root.u*0.92)/2;
+                y: parent.height/2 - self.height/2;
+                opacity: 0.25 + 0.75 * (0.5 + 0.5 * sin((parent.tick * 0.3) * 1deg));
+            }
+            Rectangle {
+                width: root.u*0.20; height: self.width; border-radius: self.width/2;
+                background: #ffffff;
+                x: (parent.width - root.u*0.92)/2 + root.u*0.36;
+                y: parent.height/2 - self.height/2;
+                opacity: 0.25 + 0.75 * (0.5 + 0.5 * sin((parent.tick * 0.3 + 120) * 1deg));
+            }
+            Rectangle {
+                width: root.u*0.20; height: self.width; border-radius: self.width/2;
+                background: #ffffff;
+                x: (parent.width - root.u*0.92)/2 + root.u*0.72;
+                y: parent.height/2 - self.height/2;
+                opacity: 0.25 + 0.75 * (0.5 + 0.5 * sin((parent.tick * 0.3 + 240) * 1deg));
             }
         }
         if !root.interval && root.category!="page:general" && root.category!="page:system" && root.category!="page:updates" && root.category!="page:about" && root.category!="page:language" && !(root.category=="page:wall" && root.wall-preview.width > 0): Path {

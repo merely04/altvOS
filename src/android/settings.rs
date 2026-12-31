@@ -371,6 +371,12 @@ impl State {
                 || (row.action == "volume" && direction != 0)
             {
                 self.android.preferences(ui);
+                if matches!(row.action.as_str(),
+                    "wall:next" | "wall:prev" | "wall:forward" | "wall:source" | "wall:category"
+                    | "wall:source-prev" | "wall:source-next")
+                {
+                    ui.set_loading_wall(true);
+                }
                 if row.action == "toggle:photo" {
                     self.android.avatar(ui);
                 }

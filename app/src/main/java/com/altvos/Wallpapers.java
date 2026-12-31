@@ -27,18 +27,68 @@ final class Wallpapers {
     private Future<?> activeTask;
     private Wallhaven.Cancel activeCancel;
     private Bitmap ready, softReady;
+    private final ArrayList<String> history = new ArrayList<>();
+    private int historyPos = -1;
+    private String requestUrl;
+    private boolean requestLocal;
     final java.util.concurrent.atomic.AtomicBoolean changed = new java.util.concurrent.atomic.AtomicBoolean();
 
     Wallpapers(LauncherActivity host) {
         this.host = host;
         frameCache = new WallpaperFrame(host.getCacheDir());
         prefs = host.getPreferences(Activity.MODE_PRIVATE);
+        String saved = prefs.getString("history", "");
+        if (!saved.isEmpty()) {
+            for (String entry : saved.split("\n")) if (!entry.isEmpty()) history.add(entry);
+        }
+        historyPos = prefs.getInt("historyPos", history.isEmpty() ? -1 : history.size() - 1);
+        if (historyPos < -1 || historyPos >= history.size()) historyPos = history.isEmpty() ? -1 : history.size() - 1;
     }
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
     int source() { return WallpaperPolicy.resolveSource(prefs.getInt("source", -1), prefs.getBoolean("local", false)); }
     boolean local() { return source() == WallpaperPolicy.SOURCE_LOCAL; }
     int value(String key) { return prefs.getInt(key, 0); }
+    synchronized boolean canPrev() { return historyPos > 0; }
+    synchronized boolean canForward() { return historyPos >= 0 && historyPos + 1 < history.size(); }
+
+    private void saveHistory() {
+        StringBuilder out = new StringBuilder();
+        for (String entry : history) {
+            if (out.length() > 0) out.append('\n');
+            out.append(entry);
+        }
+        prefs.edit().putString("history", out.toString()).putInt("historyPos", historyPos).apply();
+    }
+
+    private synchronized boolean stepHistory(int delta) {
+        int target = historyPos + delta;
+        if (target < 0 || target >= history.size()) return false;
+        String[] f = history.get(target).split("\\|", 4);
+        if (f.length < 3) return false;
+        SharedPreferences.Editor edit = prefs.edit();
+        try {
+            if ("l".equals(f[0])) {
+                edit.putInt("source", WallpaperPolicy.SOURCE_LOCAL).putBoolean("local", true)
+                        .putInt("bank", Integer.parseInt(f[1])).putInt("index", Integer.parseInt(f[2]))
+                        .putBoolean("wall", true);
+                requestUrl = null;
+                requestLocal = true;
+            } else if ("w".equals(f[0]) && f.length >= 4) {
+                int src = Integer.parseInt(f[1]), category = Integer.parseInt(f[2]);
+                edit.putInt("source", src).putBoolean("local", false)
+                        .putInt("category", category).putString("lastWall", f[3])
+                        .putInt("cachedSource", src).putInt("cachedCategory", category).putBoolean("wall", true);
+                requestUrl = f[3];
+                requestLocal = false;
+            } else return false;
+        } catch (NumberFormatException bad) { return false; }
+        edit.apply();
+        historyPos = target;
+        saveHistory();
+        invalidate(false, 0);
+        return true;
+    }
 
     private void message(String text) {
         host.runOnUiThread(() -> {
@@ -59,6 +109,14 @@ final class Wallpapers {
     }
 
     synchronized boolean apply(String key, int direction) {
+        if (key.equals("source-prev") || key.equals("source-next")) {
+            direction = key.equals("source-prev") ? -1 : 1;
+            key = "source";
+        }
+        if (!key.equals("prev") && !key.equals("forward")) {
+            requestUrl = null;
+            requestLocal = false;
+        }
         int step = direction < 0 ? -1 : 1;
         SharedPreferences.Editor edit = prefs.edit();
         switch (key) {
@@ -86,6 +144,8 @@ final class Wallpapers {
                 edit.putInt(key, Math.floorMod(value(key) + step, 6)).apply();
                 return true;
             case "next": edit.putBoolean("wall", true); break;
+            case "prev": return stepHistory(-1);
+            case "forward": return stepHistory(1);
             default: return false;
         }
         edit.apply();
@@ -272,10 +332,20 @@ final class Wallpapers {
         int category = WallpaperPolicy.clampCategory(value("category")), index = value("index");
         boolean own = src == WallpaperPolicy.SOURCE_LOCAL;
         String path = null;
+        String exactUrl;
+        boolean exactLocal;
+        synchronized (this) {
+            exactUrl = requestUrl;
+            exactLocal = requestLocal;
+        }
         try {
             if (own) {
                 index = (index + (next ? 1 : 0)) % value("count");
                 image = decode(Uri.fromFile(photo(value("bank"), index)), w);
+            } else if (exactUrl != null) {
+                Wallhaven.fetchExact(temp, exactUrl, cancel);
+                path = exactUrl;
+                image = decode(Uri.fromFile(temp), w);
             } else if (!next && cache.exists() && src == prefs.getInt("cachedSource", WallpaperPolicy.SOURCE_WALLHAVEN)
                     && (!WallpaperPolicy.supportsCategory(src) || category == value("cachedCategory"))) {
                 image = decode(Uri.fromFile(cache), w);
@@ -329,6 +399,8 @@ final class Wallpapers {
                 if (failed) {
                     retry = System.currentTimeMillis() + 30000;
                     advance = true;
+                    requestUrl = null;
+                    requestLocal = false;
                     if (!own) message(Language.t("wall.load_failed"));
                 } else {
                     SharedPreferences.Editor edit = prefs.edit();
@@ -341,6 +413,25 @@ final class Wallpapers {
                     edit.apply();
                     advance = false;
                     retry = 0;
+                    boolean exact = exactUrl != null || exactLocal;
+                    if (exact) {
+                        requestUrl = null;
+                        requestLocal = false;
+                    } else {
+                        String shown = own
+                                ? "l|" + value("bank") + "|" + index
+                                : "w|" + src + "|" + category + "|" + prefs.getString("lastWall", "");
+                        if (historyPos >= 0 && historyPos < history.size() && history.get(historyPos).equals(shown)) {
+                            // already at this entry
+                        } else {
+                            if (historyPos < history.size() - 1) history.subList(Math.max(0, historyPos + 1), history.size()).clear();
+                            if (!history.isEmpty() && historyPos >= history.size()) historyPos = history.size() - 1;
+                            history.add(shown);
+                            if (history.size() > 60) history.remove(0);
+                            historyPos = history.size() - 1;
+                        }
+                        saveHistory();
+                    }
                     changed.set(true);
                 }
                 ready = image;
@@ -398,6 +489,8 @@ final class Wallpapers {
         // invalidate an in-flight worker by advancing its generation here.
         if (current < 0 && !advance && frameCache.restore(frameKey(source(), value("index"),
                 WallpaperPolicy.clampCategory(value("category")), prefs.getString("lastWall", "")), target, art, soft)) {
+            requestUrl = null;
+            requestLocal = false;
             if (revision <= 0) revision = generation;
             return revision;
         }
