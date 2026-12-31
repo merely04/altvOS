@@ -208,7 +208,7 @@ export component Preferences inherits Rectangle {
         if root.category=="page:system" || root.category=="page:updates": Image {
             source: root.gear-art; width: root.u*3.0; height: self.width;
         }
-        if root.category=="page:wall" && root.wall-preview.width > 0px: Rectangle {
+        if root.category=="page:wall" && root.wall-preview.width > 0: Rectangle {
             x: 1px;
             y: 1px;
             width: parent.width - 2px;
@@ -222,7 +222,7 @@ export component Preferences inherits Rectangle {
                 image-fit: cover;
             }
         }
-        if !root.interval && root.category!="page:general" && root.category!="page:system" && root.category!="page:updates" && root.category!="page:about" && root.category!="page:language" && !(root.category=="page:wall" && root.wall-preview.width > 0px): Path {
+        if !root.interval && root.category!="page:general" && root.category!="page:system" && root.category!="page:updates" && root.category!="page:about" && root.category!="page:language" && !(root.category=="page:wall" && root.wall-preview.width > 0): Path {
             width: root.u*2.38; height: self.width;
             x: (parent.width - self.width)/2; y: (parent.height - self.height)/2;
             viewbox-width: 24; viewbox-height: 24;
