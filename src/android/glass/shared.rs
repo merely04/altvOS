@@ -772,6 +772,9 @@ pub(super) fn wallpaper_frame(
         })
         .unwrap_or(0);
     ui.set_loading_wall(status < 0);
+    if status > 0 {
+        ui.set_wall_preview(borrow_rgb565(art, [w as u32, h as u32]));
+    }
     status
 }
 
@@ -805,6 +808,9 @@ pub(super) fn brand_frame(
         })
         .unwrap_or(0);
     ui.set_loading_brand(status < 0);
+    if status > 0 {
+        ui.set_wall_preview(Image::default());
+    }
     status
 }
 

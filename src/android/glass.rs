@@ -291,6 +291,7 @@ impl BasicWall {
         self.source_rev = -1;
         self.revision = 0;
         ui.set_brand_wall_active(false);
+        ui.set_wall_preview(Image::default());
         ui.set_backdrop_resident(false);
         ui.set_loading_wall(false);
         ui.set_loading_brand(false);
@@ -1841,6 +1842,7 @@ impl Glass {
             self.pending_mode = BackdropMode::None;
             ui.set_loading_wall(false);
             ui.set_loading_brand(false);
+            ui.set_wall_preview(Image::default());
             if self.backdrop_mode != BackdropMode::None {
                 let wall_dim = if matches!(self.backdrop_mode, BackdropMode::Wallpaper) {
                     ui.get_wall_dim()
