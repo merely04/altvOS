@@ -31,6 +31,11 @@ final class Wallpapers {
     private int historyPos = -1;
     private String requestUrl;
     private boolean requestLocal;
+    private final File prefetchFile;
+    private Future<?> prefetchTask;
+    private Wallhaven.Cancel prefetchCancel;
+    private String prefetchUrl;
+    private int prefetchSource = -1, prefetchCategory = -1, prefetchWidth = -1;
     final java.util.concurrent.atomic.AtomicBoolean changed = new java.util.concurrent.atomic.AtomicBoolean();
 
     Wallpapers(LauncherActivity host) {
@@ -43,6 +48,8 @@ final class Wallpapers {
         }
         historyPos = prefs.getInt("historyPos", history.isEmpty() ? -1 : history.size() - 1);
         if (historyPos < -1 || historyPos >= history.size()) historyPos = history.isEmpty() ? -1 : history.size() - 1;
+        prefetchFile = new File(host.getCacheDir(), "wallhaven-prefetch");
+        prefetchFile.delete();
     }
 
     boolean enabled() { return prefs.getBoolean("wall", false); }
@@ -57,6 +64,74 @@ final class Wallpapers {
             out.append(entry);
         }
         prefs.edit().putString("history", out.toString()).putInt("historyPos", historyPos).apply();
+    }
+
+    synchronized String historyLabel() {
+        return history.isEmpty() ? "" : (historyPos + 1) + "/" + history.size();
+    }
+
+    private void cancelPrefetch() {
+        if (prefetchCancel != null) {
+            Wallhaven.Cancel c = prefetchCancel;
+            prefetchCancel = null;
+            c.cancel();
+        }
+        if (prefetchTask != null) {
+            prefetchTask.cancel(true);
+            prefetchTask = null;
+        }
+    }
+
+    private synchronized void clearPrefetch() {
+        cancelPrefetch();
+        prefetchUrl = null;
+        prefetchSource = -1;
+        prefetchCategory = -1;
+        prefetchWidth = -1;
+        if (prefetchFile.exists()) prefetchFile.delete();
+    }
+
+    private void schedulePrefetch(int src, int category, int width) {
+        if (closed || paused || !enabled() || src == WallpaperPolicy.SOURCE_LOCAL) return;
+        synchronized (this) {
+            if (prefetchUrl != null && prefetchFile.exists()
+                    && prefetchSource == src && prefetchCategory == category && prefetchWidth == width) return;
+            if (prefetchTask != null && !prefetchTask.isDone()
+                    && prefetchSource == src && prefetchCategory == category && prefetchWidth == width) return;
+        }
+        cancelPrefetch();
+        File part = new File(host.getCacheDir(), "wallhaven-prefetch-part");
+        part.delete();
+        final Wallhaven.Cancel cancel = new Wallhaven.Cancel();
+        final int token = generation;
+        synchronized (this) {
+            prefetchCancel = cancel;
+            prefetchSource = src;
+            prefetchCategory = category;
+            prefetchWidth = width;
+            prefetchUrl = null;
+        }
+        prefetchTask = worker.submit(() -> {
+            try {
+                String path = Wallhaven.fetch(part, src, category, width, prefs.getString("lastWall", ""), cancel);
+                synchronized (this) {
+                    if (closed || paused || cancel.cancelled || token != generation || !enabled()
+                            || source() != src || (WallpaperPolicy.supportsCategory(src)
+                            && WallpaperPolicy.clampCategory(value("category")) != category)) {
+                        part.delete();
+                        return;
+                    }
+                    if (part.renameTo(prefetchFile)) prefetchUrl = path;
+                    else part.delete();
+                }
+            } catch (Exception | OutOfMemoryError error) {
+                part.delete();
+            } finally {
+                synchronized (this) {
+                    if (prefetchCancel == cancel) prefetchCancel = null;
+                }
+            }
+        });
     }
 
     private synchronized boolean stepHistory(int delta) {
@@ -111,6 +186,7 @@ final class Wallpapers {
             requestUrl = null;
             requestLocal = false;
         }
+        if (key.equals("source") || key.equals("category") || key.equals("enabled")) clearPrefetch();
         int step = direction < 0 ? -1 : 1;
         SharedPreferences.Editor edit = prefs.edit();
         switch (key) {
@@ -158,6 +234,7 @@ final class Wallpapers {
     }
 
     private void invalidate(boolean next, long delayMs) {
+        cancelPrefetch();
         generation++;
         retry = 0;
         deferUntil = delayMs > 0 ? System.currentTimeMillis() + delayMs : 0;
@@ -332,14 +409,30 @@ final class Wallpapers {
         String path = null;
         String exactUrl;
         boolean exactLocal;
+        boolean prefetchHit = false;
+        String prefetchHitUrl = null;
         synchronized (this) {
             exactUrl = requestUrl;
             exactLocal = requestLocal;
+            if (next && src != WallpaperPolicy.SOURCE_LOCAL && prefetchUrl != null
+                    && prefetchFile.exists() && prefetchSource == src && prefetchCategory == category
+                    && prefetchWidth == w && !prefetchUrl.equals(prefs.getString("lastWall", ""))
+                    && prefetchFile.renameTo(temp)) {
+                prefetchHit = true;
+                prefetchHitUrl = prefetchUrl;
+                prefetchUrl = null;
+                prefetchSource = -1;
+                prefetchCategory = -1;
+                prefetchWidth = -1;
+            }
         }
         try {
             if (own) {
                 index = (index + (next ? 1 : 0)) % value("count");
                 image = decode(Uri.fromFile(photo(value("bank"), index)), w);
+            } else if (prefetchHit) {
+                path = prefetchHitUrl;
+                image = decode(Uri.fromFile(temp), w);
             } else if (exactUrl != null) {
                 Wallhaven.fetchExact(temp, exactUrl, cancel);
                 path = exactUrl;
@@ -386,6 +479,7 @@ final class Wallpapers {
             String key = frameKey(src, index, category, path != null ? path : prefs.getString("lastWall", ""));
             prepared = frameCache.prepare(image, blur, key);
         }
+        boolean loaded = false;
         synchronized (this) {
             if (loadingToken == token) loadingToken = 0;
             if (activeCancel == cancel) activeCancel = null;
@@ -431,12 +525,14 @@ final class Wallpapers {
                         saveHistory();
                     }
                     changed.set(true);
+                    loaded = true;
                 }
                 ready = image;
                 softReady = blur;
             }
         }
         temp.delete();
+        if (loaded) schedulePrefetch(src, category, w);
     }
 
     private boolean due(long now) {
@@ -509,6 +605,7 @@ final class Wallpapers {
     synchronized void pause(boolean value) {
         paused = value;
         if (value) {
+            cancelPrefetch();
             generation++;
             loadingToken = 0;
             if (activeCancel != null) {
@@ -526,6 +623,7 @@ final class Wallpapers {
 
     synchronized void close() {
         closed = true;
+        clearPrefetch();
         invalidate(false);
         worker.shutdownNow();
     }

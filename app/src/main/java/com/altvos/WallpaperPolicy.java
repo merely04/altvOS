@@ -74,7 +74,7 @@ final class WallpaperPolicy {
         int cat = clampCategory(category);
         String query = cat == 0 ? "landscape+wallpaper" : TAGS[cat];
         return "https://api.openverse.org/v1/images/?q=" + query
-                + "&aspect_ratio=wide&size=large&page_size=20&page=" + Math.max(1, page);
+                + "&aspect_ratio=wide&size=large&page_size=8&page=" + Math.max(1, page);
     }
 
     static String nasaSearch(int queryIndex, int page) {
