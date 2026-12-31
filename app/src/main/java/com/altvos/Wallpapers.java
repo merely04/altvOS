@@ -103,7 +103,6 @@ final class Wallpapers {
         File part = new File(host.getCacheDir(), "wallhaven-prefetch-part");
         part.delete();
         final Wallhaven.Cancel cancel = new Wallhaven.Cancel();
-        final int token = generation;
         synchronized (this) {
             prefetchCancel = cancel;
             prefetchSource = src;
@@ -115,7 +114,7 @@ final class Wallpapers {
             try {
                 String path = Wallhaven.fetch(part, src, category, width, prefs.getString("lastWall", ""), cancel);
                 synchronized (this) {
-                    if (closed || paused || cancel.cancelled || token != generation || !enabled()
+                    if (closed || paused || cancel.cancelled || prefetchCancel != cancel || !enabled()
                             || source() != src || (WallpaperPolicy.supportsCategory(src)
                             && WallpaperPolicy.clampCategory(value("category")) != category)) {
                         part.delete();

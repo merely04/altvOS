@@ -362,7 +362,8 @@ final class DeviceSettings {
                 }
                 add(t("settings.wall_change"), t("wall.period." + wall.value("interval")), "wall:interval");
                 add(t("settings.dim"), Language.t("percent", wall.value("dim") * 10), "wall:dim");
-                if (!wall.local() || wall.value("count") > 1) add(t("settings.next_wall"), wall.historyLabel(), "wall:next");
+                String history = wall.historyLabel();
+                if (!wall.local() || wall.value("count") > 1) add(t("settings.next_wall"), history.isEmpty() ? "" : "‹ " + history + " ›", "wall:next");
                 if (available(intent(Settings.ACTION_DREAM_SETTINGS))) {
                     header(t("section.screensaver"));
                     system(t("settings.screensaver"), Settings.ACTION_DREAM_SETTINGS);
