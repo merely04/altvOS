@@ -215,7 +215,10 @@ final class Wallpapers {
                 String name = file.getName().toLowerCase(java.util.Locale.US);
                 if (!(name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png")
                         || name.endsWith(".webp") || name.endsWith(".bmp"))) continue;
-                if (!seen.add(file.getAbsolutePath())) continue;
+                String canonical;
+                try { canonical = file.getCanonicalPath(); }
+                catch (IOException missing) { canonical = file.getAbsolutePath(); }
+                if (!seen.add(canonical)) continue;
                 files.add(file);
             }
         }
@@ -235,9 +238,48 @@ final class Wallpapers {
     }
 
     private void importFiles(File file) {
+        if (file == null) return;
+        if (local() && value("count") >= MAX_FILES) {
+            message(Language.t("wall.open_failed"));
+            return;
+        }
+        if (local() && value("count") > 0) {
+            appendFile(file);
+            return;
+        }
         ArrayList<Uri> uris = new ArrayList<>();
         uris.add(Uri.fromFile(file));
         importUris(uris);
+    }
+
+    private synchronized void appendFile(File file) {
+        if (importing || closed) return;
+        importing = true;
+        int target = displayWidth();
+        Uri uri = Uri.fromFile(file);
+        worker.execute(() -> {
+            int bank = value("bank"), count = value("count");
+            boolean ok = false;
+            try {
+                Bitmap image = decode(uri, target);
+                try (FileOutputStream out = new FileOutputStream(photo(bank, count))) {
+                    if (image.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
+                        count++;
+                        ok = true;
+                    }
+                } finally { image.recycle(); }
+            } catch (Exception | OutOfMemoryError ignored) { }
+            synchronized (this) {
+                importing = false;
+                if (closed) return;
+                if (!ok) { message(Language.t("wall.open_failed")); return; }
+                prefs.edit().putInt("count", count)
+                        .putInt("source", WallpaperPolicy.SOURCE_LOCAL).putBoolean("local", true)
+                        .putBoolean("wall", true).apply();
+                changed.set(true);
+            }
+            message(Language.t("wall.added", 1));
+        });
     }
 
     synchronized boolean apply(String key, int direction) {
