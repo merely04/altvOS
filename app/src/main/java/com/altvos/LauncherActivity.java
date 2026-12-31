@@ -117,6 +117,7 @@ public final class LauncherActivity extends NativeActivity {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == SetupAssistant.REQUEST) setup.result();
         if (request == QuickControls.WIFI_PERMISSION) quick.afterPermission();
+        if (request == Wallpapers.PERMISSION) walls.permissionResult(results.length > 0 && results[0] == 0);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

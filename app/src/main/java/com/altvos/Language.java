@@ -330,6 +330,7 @@ final class Language {
         put(m, "wall.open_failed", "Не удалось открыть выбранные изображения");
         put(m, "wall.added", "Добавлено обоев: %d");
         put(m, "wall.load_failed", "Не удалось загрузить обои");
+        put(m, "wall.pick_empty", "Нет изображений в Download/Pictures");
         put(m, "setup.intro.title", "Настройка altvOS");
         put(m, "setup.intro.body", "Выбирайте действия стрелками на пульте и нажимайте OK. Кнопка «Назад» отложит настройку.");
         put(m, "setup.intro.button", "Продолжить");
@@ -693,6 +694,7 @@ final class Language {
         put(m, "wall.open_failed", "Could not open the selected images");
         put(m, "wall.added", "Wallpapers added: %d");
         put(m, "wall.load_failed", "Could not load wallpaper");
+        put(m, "wall.pick_empty", "No images in Download/Pictures");
         put(m, "setup.intro.title", "Set Up altvOS");
         put(m, "setup.intro.body", "Use the remote arrows to choose an action, then press OK. Back postpones setup.");
         put(m, "setup.intro.button", "Continue");
@@ -1056,6 +1058,7 @@ final class Language {
         put(m, "wall.open_failed", "无法打开所选图片");
         put(m, "wall.added", "已添加壁纸：%d");
         put(m, "wall.load_failed", "无法加载壁纸");
+        put(m, "wall.pick_empty", "Download/Pictures 中没有图片");
         put(m, "setup.intro.title", "设置 altvOS");
         put(m, "setup.intro.body", "用遥控器方向键选择操作，然后按 OK。“返回”会推迟设置。");
         put(m, "setup.intro.button", "继续");
@@ -1419,6 +1422,7 @@ final class Language {
         put(m, "wall.open_failed", "無法開啟所選圖片");
         put(m, "wall.added", "已新增桌布：%d");
         put(m, "wall.load_failed", "無法載入桌布");
+        put(m, "wall.pick_empty", "Download/Pictures 中沒有圖片");
         put(m, "setup.intro.title", "設定 altvOS");
         put(m, "setup.intro.body", "用遙控器方向鍵選擇操作，然後按 OK。「返回」會延後設定。");
         put(m, "setup.intro.button", "繼續");
@@ -1782,6 +1786,7 @@ final class Language {
         put(m, "wall.open_failed", "تعذر فتح الصور المحددة");
         put(m, "wall.added", "تمت إضافة الخلفيات: %d");
         put(m, "wall.load_failed", "تعذر تحميل الخلفية");
+        put(m, "wall.pick_empty", "لا توجد صور في Download/Pictures");
         put(m, "setup.intro.title", "إعداد altvOS");
         put(m, "setup.intro.body", "اختر الإجراءات بأسهم جهاز التحكم ثم اضغط OK. زر الرجوع يؤجّل الإعداد.");
         put(m, "setup.intro.button", "متابعة");
@@ -2145,6 +2150,7 @@ final class Language {
         put(m, "wall.open_failed", "No se pudieron abrir las imágenes seleccionadas");
         put(m, "wall.added", "Fondos añadidos: %d");
         put(m, "wall.load_failed", "No se pudo cargar el fondo");
+        put(m, "wall.pick_empty", "No hay imágenes en Download/Pictures");
         put(m, "setup.intro.title", "Configurar altvOS");
         put(m, "setup.intro.body", "Elige con las flechas del mando y pulsa OK. Atrás pospone la configuración.");
         put(m, "setup.intro.button", "Continuar");
@@ -2508,6 +2514,7 @@ final class Language {
         put(m, "wall.open_failed", "Seçilen görüntüler açılamadı");
         put(m, "wall.added", "Eklenen duvar kağıdı: %d");
         put(m, "wall.load_failed", "Duvar kağıdı yüklenemedi");
+        put(m, "wall.pick_empty", "Download/Pictures içinde resim yok");
         put(m, "setup.intro.title", "altvOS kurulumu");
         put(m, "setup.intro.body", "Kumanda oklarıyla seçip OK tuşuna basın. Geri tuşu kurulumu erteler.");
         put(m, "setup.intro.button", "Devam et");

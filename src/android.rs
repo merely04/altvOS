@@ -3759,6 +3759,13 @@ fn run(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
                     state.borrow_mut().poll_switcher(&ui);
                 }
                 if busy {
+                    if bits & 2 != 0 && ui.get_settings_shown() {
+                        let mut s = state.borrow_mut();
+                        s.android.preferences(&ui);
+                        s.brand_packages = s.android.brand_backdrop_packages();
+                        s.show_page(&ui, ui.get_setting_index());
+                        s.sync_focus_inner(&ui, true);
+                    }
                     return;
                 }
                 let mut s = state.borrow_mut();

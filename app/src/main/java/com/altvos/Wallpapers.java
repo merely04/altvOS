@@ -1,19 +1,25 @@
 package com.altvos;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.net.Uri;
+import android.os.Build;
 import androidx.exifinterface.media.ExifInterface;
 import android.opengl.GLUtils;
 import android.widget.Toast;
 import java.io.*;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.*;
 import static android.opengl.GLES20.*;
 
 final class Wallpapers {
     static final int PICK = 93;
+    static final int PERMISSION = 94;
     private static final int MAX_FILES = 12;
     private final LauncherActivity host;
     private final SharedPreferences prefs;
@@ -172,12 +178,66 @@ final class Wallpapers {
         host.runOnUiThread(() -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
                     .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            try { host.startActivityForResult(intent, PICK); }
+            try { host.startActivityForResult(intent, PICK); return; }
             catch (ActivityNotFoundException missing) {
-                try { host.startActivityForResult(intent.setAction(Intent.ACTION_GET_CONTENT), PICK); }
-                catch (ActivityNotFoundException ignored) { message(Language.t("wall.need_manager")); }
+                try { host.startActivityForResult(intent.setAction(Intent.ACTION_GET_CONTENT), PICK); return; }
+                catch (ActivityNotFoundException ignored) { }
             }
+            pickBuiltIn();
         });
+    }
+
+    private void pickBuiltIn() {
+        String permission = Build.VERSION.SDK_INT >= 33
+                ? android.Manifest.permission.READ_MEDIA_IMAGES
+                : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (host.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            host.requestPermissions(new String[]{permission}, PERMISSION);
+            return;
+        }
+        showLocalPicker();
+    }
+
+    synchronized void permissionResult(boolean granted) {
+        if (granted) host.runOnUiThread(this::showLocalPicker);
+        else message(Language.t("wall.need_manager"));
+    }
+
+    private void showLocalPicker() {
+        final ArrayList<File> files = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (String dir : new String[]{"/sdcard/Download", "/sdcard/Pictures", "/sdcard/DCIM/Camera",
+                "/sdcard/Movies", "/storage/emulated/0/Download", "/storage/emulated/0/Pictures"}) {
+            File[] list = new File(dir).listFiles();
+            if (list == null) continue;
+            for (File file : list) {
+                if (!file.isFile() || file.length() == 0) continue;
+                String name = file.getName().toLowerCase(java.util.Locale.US);
+                if (!(name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png")
+                        || name.endsWith(".webp") || name.endsWith(".bmp"))) continue;
+                if (!seen.add(file.getAbsolutePath())) continue;
+                files.add(file);
+            }
+        }
+        Collections.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        if (files.isEmpty()) {
+            message(Language.t("wall.pick_empty"));
+            return;
+        }
+        if (files.size() > 40) files.subList(40, files.size()).clear();
+        String[] labels = new String[files.size()];
+        for (int i = 0; i < files.size(); i++) labels[i] = files.get(i).getName();
+        new AlertDialog.Builder(host)
+                .setTitle(Language.t("settings.pick"))
+                .setItems(labels, (dialog, which) -> importFiles(files.get(which)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void importFiles(File file) {
+        ArrayList<Uri> uris = new ArrayList<>();
+        uris.add(Uri.fromFile(file));
+        importUris(uris);
     }
 
     synchronized boolean apply(String key, int direction) {
@@ -269,13 +329,18 @@ final class Wallpapers {
         if (clip == null) files.add(data.getData());
         else for (int i = 0; i < Math.min(MAX_FILES, clip.getItemCount()); i++)
             files.add(clip.getItemAt(i).getUri());
+        importUris(files);
+    }
+
+    private synchronized void importUris(ArrayList<Uri> files) {
+        if (importing || closed) return;
         importing = true;
         int target = displayWidth();
         worker.execute(() -> {
             int bank = 1 - value("bank"), count = 0;
             for (Uri uri : files) {
                 if (Thread.currentThread().isInterrupted()) return;
-                if (uri == null || !"content".equals(uri.getScheme())) continue;
+                if (uri == null || !("content".equals(uri.getScheme()) || "file".equals(uri.getScheme()))) continue;
                 try {
                     Bitmap image = decode(uri, target);
                     try (FileOutputStream out = new FileOutputStream(photo(bank, count))) {
@@ -303,23 +368,32 @@ final class Wallpapers {
         return WallpaperPolicy.width(m.widthPixels, m.heightPixels);
     }
 
+    private InputStream open(Uri uri) throws IOException {
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) return new FileInputStream(uri.getPath());
+        return host.getContentResolver().openInputStream(uri);
+    }
+
     private Bitmap decode(Uri uri, int w) throws IOException {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
-        try (InputStream in = host.getContentResolver().openInputStream(uri)) {
+        try (InputStream in = open(uri)) {
             BitmapFactory.decodeStream(in, null, opts);
         }
         int orientation = ExifInterface.ORIENTATION_NORMAL;
-        if ("content".equals(uri.getScheme())) {
-            try (InputStream in = host.getContentResolver().openInputStream(uri)) {
-                if (in != null) orientation = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
-            } catch (IOException ignored) { }
-        }
+        try {
+            if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                orientation = new ExifInterface(uri.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+            } else if ("content".equals(uri.getScheme())) {
+                try (InputStream in = open(uri)) {
+                    if (in != null) orientation = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+                }
+            }
+        } catch (IOException ignored) { }
         opts.inJustDecodeBounds = false;
         opts.inPreferredConfig = Bitmap.Config.RGB_565;
         opts.inSampleSize = WallpaperPolicy.sample(opts.outWidth, opts.outHeight, w);
         Bitmap src;
-        try (InputStream in = host.getContentResolver().openInputStream(uri)) {
+        try (InputStream in = open(uri)) {
             src = BitmapFactory.decodeStream(in, null, opts);
         }
         if (src == null) throw new IOException();
@@ -580,7 +654,8 @@ final class Wallpapers {
         }
         // The previous frame stays visible while a due rotation loads. Never
         // invalidate an in-flight worker by advancing its generation here.
-        if (current < 0 && !advance && frameCache.restore(frameKey(source(), value("index"),
+        long now = System.currentTimeMillis();
+        if (current < 0 && !advance && !due(now) && frameCache.restore(frameKey(source(), value("index"),
                 WallpaperPolicy.clampCategory(value("category")), prefs.getString("lastWall", "")), target, art, soft)) {
             requestUrl = null;
             requestLocal = false;
@@ -588,7 +663,6 @@ final class Wallpapers {
             return revision;
         }
         if (loadingToken == generation) return -1;
-        long now = System.currentTimeMillis();
         if (now < deferUntil) return -1;
         if (now < retry && (current > 0 || !new File(host.getCacheDir(), "wallhaven-current").exists() || local())) return 0;
         boolean next = now >= retry && (advance || due(now));
