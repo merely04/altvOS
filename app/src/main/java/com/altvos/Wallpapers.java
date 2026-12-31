@@ -396,7 +396,7 @@ final class Wallpapers {
         }
         // The previous frame stays visible while a due rotation loads. Never
         // invalidate an in-flight worker by advancing its generation here.
-        if (current < 0 && frameCache.restore(frameKey(source(), value("index"),
+        if (current < 0 && !advance && frameCache.restore(frameKey(source(), value("index"),
                 WallpaperPolicy.clampCategory(value("category")), prefs.getString("lastWall", "")), target, art, soft)) {
             if (revision <= 0) revision = generation;
             return revision;
